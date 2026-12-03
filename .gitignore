@@ -1,0 +1,9 @@
+# The compiled launcher (CGO_ENABLED=0 go build produces ./catapult).
+/catapult
+
+# Go test binaries and coverage output.
+*.test
+coverage.out
+
+# Editor and OS cruft.
+.DS_Store
