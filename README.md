@@ -122,6 +122,56 @@ On each launch it stats the source `places.sqlite`, `-wal`, and `-shm`; if anyth
 
 The folder path is shown dimmed beside each bookmark. Selecting one opens the URL with `xdg-open`.
 
+## Writing a source
+
+There is no runtime plugin system: no plugin directory, no subprocess protocol, no on-disk discovery, no hot-reload. A "plugin" is a source — a Go file in `plugin/` compiled into the one binary. Adding one means implementing the `core.Source` interface and registering it.
+
+### The interface
+
+Every source implements `core.Source` (defined in `core/item.go`):
+
+```go
+type Source interface {
+	ID() string
+	Stream(ctx context.Context, emit func(Item) error) error
+	Run(ctx context.Context, payload string) error
+}
+```
+
+- `ID()` returns the source's short, stable identifier (e.g. `"apps"`). It namespaces the source's config keys and tags its rows and logs.
+- `Stream` produces the rows. It sorts internally before emitting, then calls `emit` once per row and returns when done. A source that fails to gather its data logs the reason via `core.SourceLog(id)` and returns `nil` with no rows — a broken source must never abort the launch.
+- `Run` performs the action for a row that was selected, decoding whatever the source put in the payload.
+
+`Item` is one row:
+
+```go
+type Item struct {
+	Source  string // source ID
+	Display string // pre-formatted, ANSI allowed, tabs/newlines stripped
+	Payload string // charset-safe token; decoded by the owning source
+}
+```
+
+### The row format
+
+Rows are tab-delimited `source \t display \t payload`. Build the display field with the shared helpers in `core/rows.go` rather than formatting ANSI yourself, so the separator aligns across sources:
+
+- `core.Sanitize` strips tabs, newlines and CR.
+- `core.FormatDisplay(glyph, name, desc, width)` builds the canonical `glyph name · description` shape (the `·` tail is dimmed).
+- `core.NameColumn(glyphCols)` supplies the shared name width (1 for a text glyph, 2 for an emoji).
+
+The payload must match `^[A-Za-z0-9._%:+-]+$` (`core.PayloadCharset`), enforced by `core.EmitRow`, which logs and drops a violating row. If your data contains anything outside that charset — a URL, a file path, a JSON blob — encode it into the payload and decode it in `Run`. The bookmarks source is the worked example: it percent-encodes every non-alphanumeric byte of a URL (fully reversible) and decodes in `Run`.
+
+### Checklist
+
+1. Add `plugin/<id>.go` with a constructor returning something satisfying `core.Source`.
+2. `Stream` emits pre-sorted rows via `core.FormatDisplay` / `core.NameColumn` / `core.Sanitize`; the payload stays inside `core.PayloadCharset`.
+3. `Run` performs the action in-process. Use the shared actions in `core/action.go` where they fit — `core.CopyToClipboard` and `core.OpenURL` — and log failures through `core.SourceLog(id)`.
+4. Register the constructor in `init()` in `main.go` (display order), and add its `<id>.enabled` default to `configDefaults` in `core/config.go`. Source keys are namespaced by ID; the config parser itself never changes.
+5. Add a golden test in `plugin/<id>_test.go`. The source contract test (`contract_test.go`) picks the new source up automatically and asserts a valid ID, a charset-safe payload, no tabs/newlines in `Display`, and deterministic ordering across two runs.
+
+Build-time dependencies are restricted: the only non-stdlib imports are `golang.org/x/sys/unix` and `modernc.org/sqlite`, and the only run-time binaries are `fzf` and `kitty` (with `notify-send` and the clipboard helpers optional). Adding another dependency is a design change, not a plugin concern.
+
 ## `bench` subcommand
 
 ```
