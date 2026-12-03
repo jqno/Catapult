@@ -2,7 +2,6 @@ package plugin
 
 import (
 	"context"
-	"encoding/base64"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,8 +115,9 @@ func TestEmojiCacheRoundTrip(t *testing.T) {
 	}
 }
 
-// TestRunCopiesViaWaylandClipboard: on Wayland the emoji is handed to wl-copy
-// rather than OSC 52, since GNOME/VTE terminals ignore the escape sequence.
+// TestRunCopiesViaWaylandClipboard: on Wayland the emoji is handed to the
+// native helper (wl-copy), since GNOME/VTE terminals ignore OSC 52. The
+// helper mechanics themselves are covered by core's action tests.
 func TestRunCopiesViaWaylandClipboard(t *testing.T) {
 	bin := t.TempDir()
 	clip := filepath.Join(bin, "clipboard.txt")
@@ -133,11 +133,6 @@ func TestRunCopiesViaWaylandClipboard(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "wayland-test")
 	t.Setenv("DISPLAY", "")
 
-	// If a native helper runs, writeTTYFn must not be consulted.
-	orig := writeTTYFn
-	writeTTYFn = func(string) error { t.Error("OSC 52 used despite wl-copy on PATH"); return nil }
-	defer func() { writeTTYFn = orig }()
-
 	if err := NewEmoji().Run(context.Background(), "1F600"); err != nil {
 		t.Fatal(err)
 	}
@@ -147,26 +142,5 @@ func TestRunCopiesViaWaylandClipboard(t *testing.T) {
 	}
 	if string(got) != "😀" {
 		t.Errorf("clipboard=%q want 😀", got)
-	}
-}
-
-// TestRunFallsBackToOSC52: with no native helper available, the emoji is
-// written as an OSC 52 sequence (the dependency-free path).
-func TestRunFallsBackToOSC52(t *testing.T) {
-	t.Setenv("PATH", t.TempDir()) // no wl-copy/xclip/xsel
-	t.Setenv("WAYLAND_DISPLAY", "")
-	t.Setenv("DISPLAY", "")
-
-	orig := writeTTYFn
-	defer func() { writeTTYFn = orig }()
-	var got string
-	writeTTYFn = func(s string) error { got = s; return nil }
-
-	if err := NewEmoji().Run(context.Background(), "1F600"); err != nil {
-		t.Fatal(err)
-	}
-	want := "\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte("😀")) + "\x1b\\"
-	if got != want {
-		t.Errorf("osc=%q want %q", got, want)
 	}
 }

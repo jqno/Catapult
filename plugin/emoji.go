@@ -2,11 +2,9 @@ package plugin
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/xml"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -60,54 +58,8 @@ func (e *Emoji) Run(ctx context.Context, payload string) error {
 	if !ok {
 		return core.LogErr(core.SourceLog(e.ID()), "copy", "bad payload: "+payload)
 	}
-	copyToClipboard(core.SourceLog(e.ID()), glyph)
+	core.CopyToClipboard(core.SourceLog(e.ID()), glyph)
 	return nil
-}
-
-// clipboardCandidates lists native clipboard helpers to try, in preference
-// order, based on the session. wl-copy is the Wayland-native path; xclip and
-// xsel cover X11. These are optional best-effort helpers, like notify-send:
-// when none is installed we still fall back to OSC 52.
-func clipboardCandidates() [][]string {
-	var c [][]string
-	if os.Getenv("WAYLAND_DISPLAY") != "" {
-		c = append(c, []string{"wl-copy"})
-	}
-	if os.Getenv("DISPLAY") != "" {
-		c = append(c,
-			[]string{"xclip", "-selection", "clipboard"},
-			[]string{"xsel", "--clipboard", "--input"},
-		)
-	}
-	return c
-}
-
-// copyToClipboard writes text to the system clipboard. A native helper is
-// preferred when one is on PATH because some terminals do not honour OSC 52
-// (GNOME Terminal/VTE among them), which silently loses the copy. OSC 52 to
-// /dev/tty is the dependency-free fallback (kitty, foot and friends).
-func copyToClipboard(sl *core.Logger, text string) {
-	for _, c := range clipboardCandidates() {
-		p, err := exec.LookPath(c[0])
-		if err != nil {
-			continue
-		}
-		cmd := exec.Command(p, c[1:]...)
-		cmd.Stdin = strings.NewReader(text)
-		if err := cmd.Run(); err != nil {
-			sl.Debugf("clipboard: %s failed: %v", c[0], err)
-			continue
-		}
-		sl.Debugf("clipboard: wrote via %s", c[0])
-		return
-	}
-	sl.Debugf("clipboard: no native helper on PATH; using OSC 52")
-	b64 := base64.StdEncoding.EncodeToString([]byte(text))
-	osc := "\x1b]52;c;" + b64 + "\x1b\\"
-	if err := writeTTYFn(osc); err != nil {
-		// Best-effort fallback: stdout (useful inline where /dev/tty is absent).
-		_, _ = os.Stdout.WriteString(osc)
-	}
 }
 
 // ---------- payload/glyph helpers ----------
@@ -123,20 +75,6 @@ func decodePayloadToGlyph(payload string) (string, bool) {
 		b.WriteRune(rune(cp))
 	}
 	return b.String(), true
-}
-
-// writeTTYFn writes a terminal escape sequence to the controlling tty. It is a
-// var so tests can capture the OSC 52 fallback without a real terminal.
-var writeTTYFn = writeToTTY
-
-func writeToTTY(s string) error {
-	f, err := os.OpenFile("/dev/tty", os.O_WRONLY, 0)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	_, err = f.WriteString(s)
-	return err
 }
 
 // ---------- data loading + cache ----------

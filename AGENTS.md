@@ -22,6 +22,7 @@ Catapult is one binary built from three packages:
 | `core/config.go` | Flat `key = value` parser with generic accessors (`String`, `Bool`, `Int`), the global `Cfg`, and the defaults map. Unknown keys logged, not fatal |
 | `core/log.go` | Always-on file logging with source-tagged loggers (`SourceLog(id)`). 1 MB tail truncation. `CATAPULT_DEBUG=1` mirrors to stderr |
 | `core/util.go` | Shared filesystem and INI helpers (`FileExists`, `CacheRoot`, `ParseIni`) |
+| `core/action.go` | Shared side-effecting actions: `CopyToClipboard` (wl-copy/xclip/xsel, OSC 52 fallback), `OpenURL` (xdg-open), `DetachedCmd` |
 | `plugin/apps.go` | `.desktop` scan (§3.1), entry filtering (§3.2), `Exec` parsing (§3.3), launch |
 | `plugin/emoji.go` | `unicode-emoji` + `cldr-emoji-annotation` parsing, cached TSV, clipboard (native helper, OSC 52 fallback) |
 | `plugin/bookmarks.go` | Firefox profile resolution, `places.sqlite` copy-on-change cache, bookmark query |
@@ -66,6 +67,10 @@ The bookmarks source is the worked example: its payload is a URL, but URLs conta
 
 Use `core.SourceLog(id)` to obtain a logger tagged with the source ID. New sources log errors without touching log configuration or the truncation policy. Source failures never abort the launch: log, emit no rows for that source, continue (§D7).
 
+### Shared actions live in core
+
+Sources never reimplement OS integration. Put text on the clipboard with `core.CopyToClipboard(sl, text)` — it prefers `wl-copy` on Wayland and `xclip`/`xsel` on X11, falling back to OSC 52 when no helper is installed. Open a web page with `core.OpenURL(sl, url)` (xdg-open, detached). Both take the caller's `core.SourceLog(id)` logger, are best-effort, and never abort the launcher. `core.DetachedCmd` is the shared spawn helper for anything else that must outlive the launcher. A source that copies or opens should call these instead of adding its own copy.
+
 ### Config keys are namespaced
 
 A new source declares its own keys (`<id>.enabled`, `<id>.locale`, …) and adds their defaults to `configDefaults` in `core/config.go`. The parser never grows a per-source case — `core.Cfg.String`/`Bool`/`Int` read any namespaced key.
@@ -74,7 +79,7 @@ A new source declares its own keys (`<id>.enabled`, `<id>.locale`, …) and adds
 
 1. New file `plugin/<id>.go` with a constructor returning something satisfying `core.Source`.
 2. `Stream` emits pre-sorted rows via `core.FormatDisplay`/`core.NameColumn`/`core.Dim`/`core.Sanitize`. Payload matches the charset above.
-3. `Run` performs the action in-process; failures logged via `core.SourceLog(id)` and returned through `core.LogErr`.
+3. `Run` performs the action in-process; use the shared actions in `core/action.go` (`CopyToClipboard`, `OpenURL`) where they fit, and log failures via `core.SourceLog(id)` and `core.LogErr`.
 4. Add the constructor to `registry` in `main.go`'s `init()`, plus its `<id>.enabled` default in `core/config.go`'s `configDefaults`.
 5. Add a golden test in `plugin/*_test.go`. The contract test (see below) picks the source up automatically.
 

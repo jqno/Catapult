@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 
 	"catapult/core"
 
@@ -60,27 +58,7 @@ const bookmarkGlyph = "›"
 
 func (b *Bookmarks) Run(ctx context.Context, payload string) error {
 	// D2: open the URL with xdg-open. Payload is the percent-encoded URL.
-	return openURL(decodeURL(payload))
-}
-
-func openURL(url string) error {
-	p, err := exec.LookPath("xdg-open")
-	if err != nil {
-		return core.LogErr(core.SourceLog("bookmarks"), "open", "xdg-open not on PATH", url)
-	}
-	cmd := detachedCmd(p, url)
-	if err := cmd.Start(); err != nil {
-		return core.LogErr(core.SourceLog("bookmarks"), "open", err.Error(), url)
-	}
-	go cmd.Wait()
-	return nil
-}
-
-// detachedCmd builds a process detached from the launcher (new session, no stdin).
-func detachedCmd(name string, args ...string) *exec.Cmd {
-	cmd := exec.Command(name, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	return cmd
+	return core.OpenURL(core.SourceLog(b.ID()), decodeURL(payload))
 }
 
 // ---------- profile resolution ----------

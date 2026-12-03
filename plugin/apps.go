@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 
 	"catapult/core"
 )
@@ -90,21 +89,19 @@ func launchApp(e *appEntry) error {
 	if e.terminal {
 		// D1: Terminal=true spawns in a new kitty window.
 		full := append([]string{"-e"}, argv...)
-		cmd := exec.Command("kitty", full...)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		cmd := core.DetachedCmd("kitty", full...)
 		if err := cmd.Start(); err != nil {
 			return core.LogErr(sl, "launch", err.Error(), "kitty", strings.Join(argv, " "))
 		}
 		go cmd.Wait()
 		return nil
 	}
-	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd := core.DetachedCmd(argv[0], argv[1:]...)
 	if e.pathKey != "" {
 		if abs, err := filepath.Abs(e.pathKey); err == nil {
 			cmd.Dir = abs
 		}
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	// Detach: stdin closed so the app cannot grab the launcher's input.
 	if err := cmd.Start(); err != nil {
 		return core.LogErr(sl, "launch", err.Error(), e.id, strings.Join(argv, " "))
