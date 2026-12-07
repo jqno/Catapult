@@ -164,7 +164,13 @@ func fzfArgs() []string {
 		// then scroll the leading glyph (the emoji, or an icon) out of view,
 		// so truncate the tail instead and keep the glyph pinned left.
 		"--no-hscroll",
-		"--tiebreak=index",
+		// A query that matches both a name and a description scores equally
+		// (both sit at a word boundary), and the tiebreak decides. "begin"
+		// prefers the match closer to the start of the line — the name, which
+		// always precedes the "·" description — so a name match outranks an
+		// equal-scoring description match. "index" stays last so ties on
+		// position keep the sources' stable order.
+		"--tiebreak=begin,index",
 		"--layout=reverse",
 		// Fill the kitty window. The window is sized in gui.go so that this
 		// shows at most ten result rows (height minus the border, prompt and

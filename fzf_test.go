@@ -26,7 +26,7 @@ func TestFzfFilterIntegration(t *testing.T) {
 	// Reproduce the matching-relevant flags from fzfArgs.
 	cmd := exec.Command(fzfPath,
 		"--ansi", "--delimiter=\t", "--with-nth=2", "--no-multi",
-		"--tiebreak=index", "--filter=fire",
+		"--tiebreak=begin,index", "--filter=fire",
 	)
 	cmd.Stdin = strings.NewReader(lines)
 	var out bytes.Buffer
@@ -55,5 +55,41 @@ func TestFzfArgsNoHscroll(t *testing.T) {
 	}
 	if !found {
 		t.Error("fzfArgs must include --no-hscroll so long descriptions do not hide the leading glyph")
+	}
+}
+
+// TestFzfFilterPrefersNameMatch: a query that appears in both a name and
+// another row's description scores equally in fzf, so the tiebreak decides.
+// --tiebreak=begin must rank the name match first even though the source
+// emits entries alphabetically, putting the description match first.
+func TestFzfFilterPrefersNameMatch(t *testing.T) {
+	fzfPath, err := exec.LookPath("fzf")
+	if err != nil {
+		t.Skip("fzf not installed")
+	}
+	// Alphabetical order, as the apps source emits it: the description match
+	// (Bottles) precedes the name match (Software) in the stream.
+	lines := strings.Join([]string{
+		"apps\t" + core.FormatDisplay("›", "Bottles", "Run Windows Software on Linux", 12) + "\tbottles.desktop",
+		"apps\t" + core.FormatDisplay("›", "Software", "Visualizador de documentos", 12) + "\tsoftware.desktop",
+	}, "\n") + "\n"
+
+	// Drive the real flag set so the test fails if the tiebreak regresses.
+	args := append(fzfArgs(), "--filter=Software")
+	cmd := exec.Command(fzfPath, args...)
+	cmd.Stdin = strings.NewReader(lines)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("fzf --filter failed: %v", err)
+	}
+	got := out.String()
+	nameIdx := strings.Index(got, "software.desktop")
+	descIdx := strings.Index(got, "bottles.desktop")
+	if nameIdx < 0 || descIdx < 0 {
+		t.Fatalf("expected both rows; got:\n%s", got)
+	}
+	if nameIdx > descIdx {
+		t.Errorf("name match (Software) should outrank description match (Bottles); got:\n%s", got)
 	}
 }
