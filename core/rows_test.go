@@ -68,8 +68,8 @@ func TestFormatDisplayNoDescKeepsFullName(t *testing.T) {
 
 // TestDisplaySeparatorAligned verifies every source places the "·" separator on
 // the same terminal column for the same terminal width, despite the emoji
-// glyphs rendering double-width. The text glyphs match the apps and bookmarks
-// sources; their values are irrelevant to alignment.
+// glyphs rendering double-width. The text glyphs match the apps and
+// firefox_bookmarks sources; their values are irrelevant to alignment.
 func TestDisplaySeparatorAligned(t *testing.T) {
 	defer withTermWidth(t, 80)()
 	cases := []struct {

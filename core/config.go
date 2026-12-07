@@ -18,12 +18,13 @@ type Config struct {
 var Cfg *Config
 
 var configDefaults = map[string]string{
-	"apps.enabled":      "true",
-	"emoji.enabled":     "true",
-	"emoji.locale":      "en",
-	"bookmarks.enabled": "true",
-	"bookmarks.profile": "default",
-	"log.level":         "error",
+	"apps.enabled":              "true",
+	"emoji.enabled":             "true",
+	"emoji.locale":              "en",
+	"firefox_bookmarks.enabled": "true",
+	"firefox_bookmarks.profile": "default",
+	"firefox_bookmarks.browser": "firefox",
+	"log.level":                 "error",
 }
 
 func init() {

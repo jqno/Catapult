@@ -29,7 +29,7 @@ Install both at once:
 sudo dnf install unicode-emoji cldr-emoji-annotation
 ```
 
-If either package is missing, the emoji source logs the reason and emits no rows; apps and bookmarks are unaffected.
+If either package is missing, the emoji source logs the reason and emits no rows; apps and Firefox bookmarks are unaffected.
 
 If kitty is absent but Catapult is launched from a terminal, it runs the UI inline in the current terminal. If fzf is absent, or kitty is absent on a hotkey launch (no TTY), Catapult logs the cause, sends a desktop notification if `notify-send` is present, and exits 127.
 
@@ -70,8 +70,9 @@ A flat `key = value` file at `$XDG_CONFIG_HOME/catapult/config` (default `~/.con
 | `apps.enabled` | `true` | Show the apps source |
 | `emoji.enabled` | `true` | Show the emoji source |
 | `emoji.locale` | `en` | CLDR keyword language (does not affect desktop entries) |
-| `bookmarks.enabled` | `true` | Show the bookmarks source |
-| `bookmarks.profile` | `default` | Firefox profile name to read (falls back to the active profile if the named one has no database) |
+| `firefox_bookmarks.enabled` | `true` | Show the Firefox bookmarks source |
+| `firefox_bookmarks.profile` | `default` | Firefox profile name to read (falls back to the active profile if the named one has no database) |
+| `firefox_bookmarks.browser` | `firefox` | Browser binary used to open a selected bookmark (resolved on PATH) |
 | `log.level` | `error` | One of `error`, `warn`, `info`, `debug` |
 
 Example:
@@ -79,7 +80,8 @@ Example:
 ```
 apps.enabled = true
 emoji.locale = en
-bookmarks.profile = default
+firefox_bookmarks.profile = default
+firefox_bookmarks.browser = firefox
 log.level = info
 ```
 
@@ -114,13 +116,13 @@ Reads Unicode's `emoji-test.txt` (fully-qualified sequences only) from the Fedor
 
 Selecting an emoji writes it to the clipboard. A native clipboard helper is used when one is on PATH — `wl-copy` on Wayland, `xclip`/`xsel` on X11 — because some terminals (GNOME Terminal/VTE among them) do not honour OSC 52. If no helper is installed, Catapult falls back to OSC 52 to `/dev/tty`, which kitty and foot implement. The helpers are optional and best-effort; the emoji source works without them.
 
-### Bookmarks
+### Firefox bookmarks
 
-Reads Firefox bookmarks from a **copy** of `places.sqlite` (never the live database). The Firefox profile is resolved from `$XDG_CONFIG_HOME/mozilla/firefox` (default `~/.config/mozilla/firefox`) first, then the legacy `~/.mozilla/firefox`; within a location the profile named by `bookmarks.profile` is preferred, then the one Firefox marks `Default=1`, and only profiles that actually contain a `places.sqlite` are considered.
+Reads Firefox bookmarks from a **copy** of `places.sqlite` (never the live database). The Firefox profile is resolved from `$XDG_CONFIG_HOME/mozilla/firefox` (default `~/.config/mozilla/firefox`) first, then the legacy `~/.mozilla/firefox`; within a location the profile named by `firefox_bookmarks.profile` is preferred, then the one Firefox marks `Default=1`, and only profiles that actually contain a `places.sqlite` are considered.
 
 On each launch it stats the source `places.sqlite`, `-wal`, and `-shm`; if anything changed, it copies all three to a temp file, verifies the bookmark query works, then atomically renames over the cache copy. A torn copy falls back to the previous good copy and leaves the stat record untouched so the next launch retries.
 
-The folder path is shown dimmed beside each bookmark. Selecting one opens the URL with `xdg-open`.
+The folder path is shown dimmed beside each bookmark. Selecting one opens the URL in Firefox — explicitly, via the binary named by `firefox_bookmarks.browser` (default `firefox`), not the system's default handler.
 
 ## Writing a source
 
@@ -160,13 +162,13 @@ Rows are tab-delimited `source \t display \t payload`. Build the display field w
 - `core.FormatDisplay(glyph, name, desc, width)` builds the canonical `glyph name · description` shape (the `·` tail is dimmed).
 - `core.NameColumn(glyphCols)` supplies the shared name width (1 for a text glyph, 2 for an emoji).
 
-The payload must match `^[A-Za-z0-9._%:+-]+$` (`core.PayloadCharset`), enforced by `core.EmitRow`, which logs and drops a violating row. If your data contains anything outside that charset — a URL, a file path, a JSON blob — encode it into the payload and decode it in `Run`. The bookmarks source is the worked example: it percent-encodes every non-alphanumeric byte of a URL (fully reversible) and decodes in `Run`.
+The payload must match `^[A-Za-z0-9._%:+-]+$` (`core.PayloadCharset`), enforced by `core.EmitRow`, which logs and drops a violating row. If your data contains anything outside that charset — a URL, a file path, a JSON blob — encode it into the payload and decode it in `Run`. The Firefox bookmarks source is the worked example: it percent-encodes every non-alphanumeric byte of a URL (fully reversible) and decodes in `Run`.
 
 ### Checklist
 
 1. Add `plugin/<id>.go` with a constructor returning something satisfying `core.Source`.
 2. `Stream` emits pre-sorted rows via `core.FormatDisplay` / `core.NameColumn` / `core.Sanitize`; the payload stays inside `core.PayloadCharset`.
-3. `Run` performs the action in-process. Use the shared actions in `core/action.go` where they fit — `core.CopyToClipboard` and `core.OpenURL` — and log failures through `core.SourceLog(id)`.
+3. `Run` performs the action in-process. Use the shared actions in `core/action.go` where they fit — `core.CopyToClipboard` and `core.OpenURL` (which opens a URL with a named browser program) — and log failures through `core.SourceLog(id)`.
 4. Register the constructor in `init()` in `main.go` (display order), and add its `<id>.enabled` default to `configDefaults` in `core/config.go`. Source keys are namespaced by ID; the config parser itself never changes.
 5. Add a golden test in `plugin/<id>_test.go`. The source contract test (`contract_test.go`) picks the new source up automatically and asserts a valid ID, a charset-safe payload, no tabs/newlines in `Display`, and deterministic ordering across two runs.
 

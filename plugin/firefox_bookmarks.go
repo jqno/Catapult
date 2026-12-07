@@ -15,13 +15,13 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Bookmarks reads Firefox bookmarks from a cached copy of places.sqlite
+// FirefoxBookmarks reads Firefox bookmarks from a cached copy of places.sqlite
 // (never the live DB).
-type Bookmarks struct{}
+type FirefoxBookmarks struct{}
 
-func NewBookmarks() *Bookmarks { return &Bookmarks{} }
+func NewFirefoxBookmarks() *FirefoxBookmarks { return &FirefoxBookmarks{} }
 
-func (b *Bookmarks) ID() string { return "bookmarks" }
+func (b *FirefoxBookmarks) ID() string { return "firefox_bookmarks" }
 
 type bookmarkRow struct {
 	title  string
@@ -29,7 +29,7 @@ type bookmarkRow struct {
 	folder string
 }
 
-func (b *Bookmarks) Stream(ctx context.Context, emit func(core.Item) error) error {
+func (b *FirefoxBookmarks) Stream(ctx context.Context, emit func(core.Item) error) error {
 	sl := core.SourceLog(b.ID())
 	rows, err := loadBookmarks()
 	if err != nil {
@@ -56,9 +56,12 @@ func (b *Bookmarks) Stream(ctx context.Context, emit func(core.Item) error) erro
 
 const bookmarkGlyph = "›"
 
-func (b *Bookmarks) Run(ctx context.Context, payload string) error {
-	// D2: open the URL with xdg-open. Payload is the percent-encoded URL.
-	return core.OpenURL(core.SourceLog(b.ID()), decodeURL(payload))
+func (b *FirefoxBookmarks) Run(ctx context.Context, payload string) error {
+	// D2: open the URL with Firefox explicitly, not the system default handler.
+	// The binary is configurable so firefox-esr / Flatpak / Snap installs can
+	// override it. Payload is the percent-encoded URL.
+	program := core.Cfg.String("firefox_bookmarks.browser", "firefox")
+	return core.OpenURL(core.SourceLog(b.ID()), program, decodeURL(payload))
 }
 
 // ---------- profile resolution ----------
@@ -101,7 +104,7 @@ func resolveProfileDir() (string, error) {
 }
 
 func resolveProfileDirIn(base string) (string, error) {
-	want := core.Cfg.String("bookmarks.profile", "default")
+	want := core.Cfg.String("firefox_bookmarks.profile", "default")
 	iniPath := filepath.Join(base, "profiles.ini")
 	data, err := os.ReadFile(iniPath)
 	if err != nil {
@@ -482,7 +485,7 @@ func hexVal(c byte) int {
 	return -1
 }
 
-// validBookmarkURL keeps only http(s) URLs so xdg-open receives a real target.
+// validBookmarkURL keeps only http(s) URLs so the browser receives a real target.
 func validBookmarkURL(s string) bool {
 	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
 }

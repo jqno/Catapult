@@ -8,7 +8,7 @@ Catapult is one binary built from three packages:
 
 - `package main` (repository root) — entry points, registry wiring, the kitty window and the fzf UI.
 - `catapult/core` — the shared surface everything uses: `Item`/`Source`, the row helpers, config, logging, and the fs/ini utilities.
-- `catapult/plugin` — the sources: apps, emoji, bookmarks.
+- `catapult/plugin` — the sources: apps, emoji, firefox_bookmarks.
 
 | File | Owns |
 |---|---|
@@ -22,10 +22,10 @@ Catapult is one binary built from three packages:
 | `core/config.go` | Flat `key = value` parser with generic accessors (`String`, `Bool`, `Int`), the global `Cfg`, and the defaults map. Unknown keys logged, not fatal |
 | `core/log.go` | Always-on file logging with source-tagged loggers (`SourceLog(id)`). 1 MB tail truncation. `CATAPULT_DEBUG=1` mirrors to stderr |
 | `core/util.go` | Shared filesystem and INI helpers (`FileExists`, `CacheRoot`, `ParseIni`) |
-| `core/action.go` | Shared side-effecting actions: `CopyToClipboard` (wl-copy/xclip/xsel, OSC 52 fallback), `OpenURL` (xdg-open), `DetachedCmd` |
+| `core/action.go` | Shared side-effecting actions: `CopyToClipboard` (wl-copy/xclip/xsel, OSC 52 fallback), `OpenURL` (named browser program), `DetachedCmd` |
 | `plugin/apps.go` | `.desktop` scan (§3.1), entry filtering (§3.2), `Exec` parsing (§3.3), launch |
 | `plugin/emoji.go` | `unicode-emoji` + `cldr-emoji-annotation` parsing, cached TSV, clipboard (native helper, OSC 52 fallback) |
-| `plugin/bookmarks.go` | Firefox profile resolution, `places.sqlite` copy-on-change cache, bookmark query |
+| `plugin/firefox_bookmarks.go` | Firefox bookmarks: profile resolution, `places.sqlite` copy-on-change cache, query |
 | `*_test.go` | Golden tests per source, contract test, dependency tests, fzf integration |
 
 ## Build and test
@@ -61,7 +61,7 @@ This keeps the visual language consistent when a source is added.
 
 `Item.Payload` (field 3 of the row) must match `^[A-Za-z0-9._%:+-]+$`. This is enforced by `core.EmitRow`, which logs and drops any row whose payload violates it. The contract keeps a payload from carrying the tabs and newlines that would corrupt the tab-delimited row, and keeps field 3 a single opaque token. A source that needs richer data encodes it inside its own payload and decodes it in its own `Run` — never by widening the charset or the `Item` shape.
 
-The bookmarks source is the worked example: its payload is a URL, but URLs contain `/`, `?`, `&`, `#` and other characters outside the charset. It percent-encodes every non-alphanumeric byte into the payload (fully reversible) and decodes in `Run`.
+The Firefox bookmarks source is the worked example: its payload is a URL, but URLs contain `/`, `?`, `&`, `#` and other characters outside the charset. It percent-encodes every non-alphanumeric byte into the payload (fully reversible) and decodes in `Run`.
 
 ### Source-scoped logging
 
@@ -69,7 +69,7 @@ Use `core.SourceLog(id)` to obtain a logger tagged with the source ID. New sourc
 
 ### Shared actions live in core
 
-Sources never reimplement OS integration. Put text on the clipboard with `core.CopyToClipboard(sl, text)` — it prefers `wl-copy` on Wayland and `xclip`/`xsel` on X11, falling back to OSC 52 when no helper is installed. Open a web page with `core.OpenURL(sl, url)` (xdg-open, detached). Both take the caller's `core.SourceLog(id)` logger, are best-effort, and never abort the launcher. `core.DetachedCmd` is the shared spawn helper for anything else that must outlive the launcher. A source that copies or opens should call these instead of adding its own copy.
+Sources never reimplement OS integration. Put text on the clipboard with `core.CopyToClipboard(sl, text)` — it prefers `wl-copy` on Wayland and `xclip`/`xsel` on X11, falling back to OSC 52 when no helper is installed. Open a web page with `core.OpenURL(sl, program, url)` — it runs the named browser program (e.g. `firefox`), detached. Both take the caller's `core.SourceLog(id)` logger, are best-effort, and never abort the launcher. `core.DetachedCmd` is the shared spawn helper for anything else that must outlive the launcher. A source that copies or opens should call these instead of adding its own copy.
 
 ### Config keys are namespaced
 

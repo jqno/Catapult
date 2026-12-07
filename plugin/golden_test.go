@@ -94,9 +94,9 @@ func TestEmojiGoldenRows(t *testing.T) {
 	}
 }
 
-// ---- bookmarks golden ----
+// ---- firefox bookmarks golden ----
 
-func TestBookmarksGoldenRows(t *testing.T) {
+func TestFirefoxBookmarksGoldenRows(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(t.TempDir(), "catapult"))
 	defer withTermWidth(t, 80)()
 	// Synthetic profile under a fake firefox dir.
@@ -129,13 +129,13 @@ func TestBookmarksGoldenRows(t *testing.T) {
 	db.Exec(`INSERT INTO moz_bookmarks (id,type,fk,parent,title) VALUES (101,1,11,2,'Site B')`)
 	db.Close()
 
-	rows := streamRowsSilent(t, NewBookmarks())
+	rows := streamRowsSilent(t, NewFirefoxBookmarks())
 	if len(rows) != 2 {
 		t.Fatalf("got %d rows want 2: %+v", len(rows), rows)
 	}
 	// Sorted by title: "Site A", "Site B". Shared midpoint column at 80 cols,
 	// less fzf chrome: 80/2 - 4 - 1 - 1 = 34.
-	if rows[0].Source != "bookmarks" {
+	if rows[0].Source != "firefox_bookmarks" {
 		t.Errorf("row0 source=%q", rows[0].Source)
 	}
 	wantA := bookmarkGlyph + " " + core.Pad("Site A", 34) + core.Dim("· Menu / Tools")

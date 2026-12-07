@@ -99,12 +99,12 @@ func TestOpenURL(t *testing.T) {
 	bin := t.TempDir()
 	out := filepath.Join(bin, "arg.txt")
 	script := "#!/bin/sh\nprintf '%s' \"$1\" > " + out + "\n"
-	if err := os.WriteFile(filepath.Join(bin, "xdg-open"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "firefox"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
 
-	if err := OpenURL(SourceLog("test"), "https://example.com/x?y=1"); err != nil {
+	if err := OpenURL(SourceLog("test"), "firefox", "https://example.com/x?y=1"); err != nil {
 		t.Fatalf("OpenURL: %v", err)
 	}
 	// The helper is detached, so poll briefly for its side effect.
@@ -112,21 +112,21 @@ func TestOpenURL(t *testing.T) {
 	for {
 		if b, err := os.ReadFile(out); err == nil {
 			if string(b) != "https://example.com/x?y=1" {
-				t.Errorf("xdg-open arg=%q", b)
+				t.Errorf("firefox arg=%q", b)
 			}
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("xdg-open stub did not run")
+			t.Fatal("firefox stub did not run")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 }
 
-// TestOpenURLMissingHelper: a missing xdg-open is logged, never fatal (§D7).
+// TestOpenURLMissingHelper: a missing program is logged, never fatal (§D7).
 func TestOpenURLMissingHelper(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	if err := OpenURL(SourceLog("test"), "https://example.com"); err != nil {
-		t.Errorf("missing xdg-open must not error: %v", err)
+	if err := OpenURL(SourceLog("test"), "firefox", "https://example.com"); err != nil {
+		t.Errorf("missing firefox must not error: %v", err)
 	}
 }

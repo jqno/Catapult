@@ -20,7 +20,7 @@ func init() {
 	registry = []core.Source{
 		plugin.NewApps(),
 		plugin.NewEmoji(),
-		plugin.NewBookmarks(),
+		plugin.NewFirefoxBookmarks(),
 	}
 }
 

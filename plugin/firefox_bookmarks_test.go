@@ -1,15 +1,94 @@
 package plugin
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"catapult/core"
 
 	_ "modernc.org/sqlite"
 )
+
+// withConfig reloads core.Cfg from a config file at the standard path under a
+// fresh XDG_CONFIG_HOME, restoring the previous config afterwards. An empty
+// body means "no config file" (all defaults).
+func withConfig(t *testing.T, body string) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	if body != "" {
+		if err := os.MkdirAll(filepath.Join(dir, "catapult"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "catapult", "config"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	orig := core.Cfg
+	core.Cfg = core.LoadConfig()
+	t.Cleanup(func() { core.Cfg = orig })
+}
+
+// writeBrowserStub drops an executable named program that records its first
+// argument to a file, and returns the recording path.
+func writeBrowserStub(t *testing.T, program string) string {
+	t.Helper()
+	bin := t.TempDir()
+	out := filepath.Join(bin, "arg.txt")
+	script := "#!/bin/sh\nprintf '%s' \"$1\" > " + out + "\n"
+	if err := os.WriteFile(filepath.Join(bin, program), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	return out
+}
+
+// waitForFile polls for a detached stub's side effect and returns its contents.
+func waitForFile(t *testing.T, path string) string {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if b, err := os.ReadFile(path); err == nil {
+			return string(b)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("stub did not run (%s)", path)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestBookmarkRunOpensInFirefox: Run invokes firefox with the decoded URL.
+func TestBookmarkRunOpensInFirefox(t *testing.T) {
+	withConfig(t, "")
+	out := writeBrowserStub(t, "firefox")
+
+	const url = "https://example.com/x?y=1#z"
+	if err := NewFirefoxBookmarks().Run(context.Background(), encodeURL(url)); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := waitForFile(t, out); got != url {
+		t.Errorf("firefox arg=%q want %q", got, url)
+	}
+}
+
+// TestBookmarkRunUsesConfiguredBrowser: firefox_bookmarks.browser overrides the binary.
+func TestBookmarkRunUsesConfiguredBrowser(t *testing.T) {
+	withConfig(t, "firefox_bookmarks.browser = firefox-esr\n")
+	out := writeBrowserStub(t, "firefox-esr")
+
+	const url = "https://example.com/"
+	if err := NewFirefoxBookmarks().Run(context.Background(), encodeURL(url)); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := waitForFile(t, out); got != url {
+		t.Errorf("firefox-esr arg=%q want %q", got, url)
+	}
+}
 
 // makePlacesDB creates a synthetic places.sqlite with the columns the queries
 // touch, populated for the test cases.

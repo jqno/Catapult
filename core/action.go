@@ -82,13 +82,14 @@ var writeTTYFn = func(s string) error {
 
 // ---------- opening URLs ----------
 
-// OpenURL opens url with xdg-open, in a process detached from the launcher.
-// It is the action for sources that emit web pages (bookmarks today, plugins
-// later). sl is the calling source's logger (SourceLog(id)).
-func OpenURL(sl *Logger, url string) error {
-	p, err := exec.LookPath("xdg-open")
+// OpenURL opens url with program (e.g. "firefox"), in a process detached from
+// the launcher. It is the action for sources that emit web pages; a source that
+// knows which browser it wants passes it explicitly rather than relying on the
+// system's default handler. sl is the calling source's logger (SourceLog(id)).
+func OpenURL(sl *Logger, program, url string) error {
+	p, err := exec.LookPath(program)
 	if err != nil {
-		return LogErr(sl, "open", "xdg-open not on PATH", url)
+		return LogErr(sl, "open", program+" not on PATH", url)
 	}
 	cmd := DetachedCmd(p, url)
 	if err := cmd.Start(); err != nil {

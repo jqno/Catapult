@@ -13,7 +13,7 @@ func FileExists(p string) bool {
 }
 
 // CacheRoot is $XDG_CACHE_HOME/catapult, falling back to ~/.cache/catapult.
-// Sources that carry a cache (emoji, bookmarks) write under it.
+// Sources that carry a cache (emoji, firefox_bookmarks) write under it.
 func CacheRoot() string {
 	if x := os.Getenv("XDG_CACHE_HOME"); x != "" {
 		return filepath.Join(x, "catapult")
