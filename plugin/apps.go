@@ -41,7 +41,7 @@ func (a *Apps) Stream(ctx context.Context, emit func(core.Item) error) error {
 	})
 	// Shared name column: every source places the "·" separator at the same
 	// terminal midpoint rather than at its own block's longest name.
-	w := core.NameColumn(1)
+	w := core.NameColumn(2)
 	for _, e := range entries {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -57,7 +57,7 @@ func (a *Apps) Stream(ctx context.Context, emit func(core.Item) error) error {
 				desc = e.keywords
 			}
 		}
-		disp := core.FormatDisplay(appGlyph, e.name, desc, w)
+		disp := core.FormatDisplay(core.IconGlyph(appGlyph, 1), e.name, desc, w)
 		if err := emit(core.Item{Source: a.ID(), Display: disp, Payload: e.id}); err != nil {
 			return err
 		}
@@ -65,7 +65,9 @@ func (a *Apps) Stream(ctx context.Context, emit func(core.Item) error) error {
 	return nil
 }
 
-const appGlyph = "›"
+// appGlyph is the Nerd Font application icon 󱓟 (U+F14DF, single-width),
+// tinted yellow.
+var appGlyph = core.Color("\U000F14DF", 0xFF, 0xD7, 0x00)
 
 func (a *Apps) Run(ctx context.Context, payload string) error {
 	entries := scanApps()

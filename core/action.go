@@ -87,13 +87,22 @@ var writeTTYFn = func(s string) error {
 // knows which browser it wants passes it explicitly rather than relying on the
 // system's default handler. sl is the calling source's logger (SourceLog(id)).
 func OpenURL(sl *Logger, program, url string) error {
+	return OpenProgram(sl, program, url)
+}
+
+// OpenProgram runs program with args, in a process detached from the launcher.
+// It is the shared spawn for opening with a named program; OpenURL is the
+// common case, and the args form covers commands that need arguments such as
+// `flatpak run <app-id> <url>`. sl is the calling source's logger
+// (SourceLog(id)).
+func OpenProgram(sl *Logger, program string, args ...string) error {
 	p, err := exec.LookPath(program)
 	if err != nil {
-		return LogErr(sl, "open", program+" not on PATH", url)
+		return LogErr(sl, "open", program+" not on PATH", args...)
 	}
-	cmd := DetachedCmd(p, url)
+	cmd := DetachedCmd(p, args...)
 	if err := cmd.Start(); err != nil {
-		return LogErr(sl, "open", err.Error(), url)
+		return LogErr(sl, "open", err.Error(), args...)
 	}
 	go cmd.Wait()
 	return nil

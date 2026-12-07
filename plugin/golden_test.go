@@ -39,15 +39,16 @@ func TestAppsGoldenRows(t *testing.T) {
 		t.Fatalf("got %d rows want 2", len(rows))
 	}
 	// Sorted alphabetically: Alpha, Beta. Shared midpoint column at 80 cols,
-	// less fzf chrome, with a single-width glyph: 80/2 - 4 - 1 - 1 = 34.
+	// less fzf chrome, with a single-width glyph in the two-cell icon slot:
+	// 80/2 - 4 - 2 - 1 = 33.
 	if rows[0].Source != "apps" || rows[0].Payload != "alpha.desktop" {
 		t.Errorf("row0: source=%q payload=%q", rows[0].Source, rows[0].Payload)
 	}
 	if rows[1].Source != "apps" || rows[1].Payload != "beta.desktop" {
 		t.Errorf("row1: source=%q payload=%q", rows[1].Source, rows[1].Payload)
 	}
-	wantAlpha := appGlyph + " " + core.Pad("Alpha", 34) + core.Dim("· First app")
-	wantBeta := appGlyph + " " + core.Pad("Beta", 34) + core.Dim("· Second")
+	wantAlpha := core.IconGlyph(appGlyph, 1) + " " + core.Pad("Alpha", core.NameColumn(2)) + core.Dim("· First app")
+	wantBeta := core.IconGlyph(appGlyph, 1) + " " + core.Pad("Beta", core.NameColumn(2)) + core.Dim("· Second")
 	if rows[0].Display != wantAlpha {
 		t.Errorf("alpha display:\ngot  %q\nwant %q", rows[0].Display, wantAlpha)
 	}
@@ -134,11 +135,12 @@ func TestFirefoxBookmarksGoldenRows(t *testing.T) {
 		t.Fatalf("got %d rows want 2: %+v", len(rows), rows)
 	}
 	// Sorted by title: "Site A", "Site B". Shared midpoint column at 80 cols,
-	// less fzf chrome: 80/2 - 4 - 1 - 1 = 34.
+	// less fzf chrome, with the glyph in the two-cell icon slot:
+	// 80/2 - 4 - 2 - 1 = 33.
 	if rows[0].Source != "firefox_bookmarks" {
 		t.Errorf("row0 source=%q", rows[0].Source)
 	}
-	wantA := bookmarkGlyph + " " + core.Pad("Site A", 34) + core.Dim("· Menu / Tools")
+	wantA := core.IconGlyph(bookmarkGlyph, 1) + " " + core.Pad("Site A", core.NameColumn(2)) + core.Dim("· Menu / Tools")
 	if rows[0].Display != wantA {
 		t.Errorf("Site A display:\ngot  %q\nwant %q", rows[0].Display, wantA)
 	}

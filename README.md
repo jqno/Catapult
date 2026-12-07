@@ -29,7 +29,7 @@ Install both at once:
 sudo dnf install unicode-emoji cldr-emoji-annotation
 ```
 
-If either package is missing, the emoji source logs the reason and emits no rows; apps and Firefox bookmarks are unaffected.
+If either package is missing, the emoji source logs the reason and emits no rows; apps and the bookmark sources are unaffected.
 
 If kitty is absent but Catapult is launched from a terminal, it runs the UI inline in the current terminal. If fzf is absent, or kitty is absent on a hotkey launch (no TTY), Catapult logs the cause, sends a desktop notification if `notify-send` is present, and exits 127.
 
@@ -68,6 +68,10 @@ A flat `key = value` file at `$XDG_CONFIG_HOME/catapult/config` (default `~/.con
 | Key | Default | Meaning |
 |---|---|---|
 | `apps.enabled` | `true` | Show the apps source |
+| `chrome_bookmarks.enabled` | `true` | Show the Chrome/Chromium/Brave bookmarks source |
+| `chrome_bookmarks.browser` | `chromium` | Which Chromium-family browser to read: `chromium`, `brave`, or `chrome` |
+| `chrome_bookmarks.binary` | *(empty)* | Executable used to open a bookmark. Empty auto-detects the browser's common names on PATH (Chromium: `chromium`, `chromium-browser`; Brave: `brave-browser`, `brave`; Chrome: `google-chrome`, `google-chrome-stable`), then falls back to `flatpak run`. Set it to pin a differently named executable. |
+| `chrome_bookmarks.profile` | `auto` | Profile name to read; `auto` picks the last-used / `Default` / first profile that has bookmarks |
 | `emoji.enabled` | `true` | Show the emoji source |
 | `emoji.locale` | `en` | CLDR keyword language (does not affect desktop entries) |
 | `firefox_bookmarks.enabled` | `true` | Show the Firefox bookmarks source |
@@ -79,6 +83,7 @@ Example:
 
 ```
 apps.enabled = true
+chrome_bookmarks.browser = brave
 emoji.locale = en
 firefox_bookmarks.profile = default
 firefox_bookmarks.browser = firefox
@@ -124,6 +129,26 @@ On each launch it stats the source `places.sqlite`, `-wal`, and `-shm`; if anyth
 
 The folder path is shown dimmed beside each bookmark. Selecting one opens the URL in Firefox — explicitly, via the binary named by `firefox_bookmarks.browser` (default `firefox`), not the system's default handler.
 
+### Chrome bookmarks
+
+Reads bookmarks from a Chromium-family browser — Chromium, Brave, or Chrome — chosen with `chrome_bookmarks.browser`. They all store bookmarks the same way: a JSON file named `Bookmarks` inside each profile directory, so one source reads any of them. Only the profile base directory and the launch command differ.
+
+Both a native and a **Flatpak** install are detected. The profile base is looked up under the native location (`$XDG_CONFIG_HOME/chromium`, `$XDG_CONFIG_HOME/BraveSoftware/Brave-Browser`, or `$XDG_CONFIG_HOME/google-chrome`) and then the Flatpak sandbox (`~/.var/app/<app-id>/config/<subdir>`, e.g. `~/.var/app/org.chromium.Chromium/config/chromium`). Within a base the profile named by `chrome_bookmarks.profile` is preferred, then the one in `Local State`'s `profile.last_used`, then `Default`, then `Profile N`; only profiles that actually contain a `Bookmarks` file are considered.
+
+Unlike Firefox's `places.sqlite`, the file is read live — it is a small JSON document Chromium rewrites atomically, so there is no lock to work around and no cache copy to keep. If the live file is missing or mid-write, `Bookmarks.bak` is used instead.
+
+Selecting a bookmark opens the URL in the browser that holds the profile: the native binary when one of its common names is on PATH (Chromium `chromium` / `chromium-browser`, Brave `brave-browser` / `brave`, Chrome `google-chrome` / `google-chrome-stable`), otherwise `flatpak run <app-id> <url>` (so `flatpak` must be on PATH for a Flatpak install).
+
+If your browser's executable has an unusual name, pin it in the config file at `$XDG_CONFIG_HOME/catapult/config` (default `~/.config/catapult/config`; create it if it does not exist):
+
+```
+chrome_bookmarks.binary = chromium-browser
+```
+
+`chrome_bookmarks.binary` overrides the launch program entirely. To check what the source actually did, read the log at `$XDG_STATE_HOME/catapult/catapult.log` (default `~/.cache/catapult/catapult.log`) — a launch that fails to find its browser is logged there.
+
+Each source leads with a Nerd Font glyph: a yellow application icon (󱓟) for apps, and brand-colored icons for the bookmarks (Firefox `` / Chrome ``). These glyphs are cosmetic only. Without a Nerd Font the icons fall back to whatever the terminal substitutes — nothing else changes.
+
 ## Writing a source
 
 There is no runtime plugin system: no plugin directory, no subprocess protocol, no on-disk discovery, no hot-reload. A "plugin" is a source — a Go file in `plugin/` compiled into the one binary. Adding one means implementing the `core.Source` interface and registering it.
@@ -159,8 +184,10 @@ type Item struct {
 Rows are tab-delimited `source \t display \t payload`. Build the display field with the shared helpers in `core/rows.go` rather than formatting ANSI yourself, so the separator aligns across sources:
 
 - `core.Sanitize` strips tabs, newlines and CR.
+- `core.Color(s, r, g, b)` wraps a glyph in a 24-bit foreground color (used to tint the Firefox and Chrome icons).
 - `core.FormatDisplay(glyph, name, desc, width)` builds the canonical `glyph name · description` shape (the `·` tail is dimmed).
 - `core.NameColumn(glyphCols)` supplies the shared name width (1 for a text glyph, 2 for an emoji).
+- `core.IconGlyph(glyph, cols)` pads a one-cell glyph into the two-cell leading column the emoji source uses, so names and the `·` separator line up across sources. Pair it with `NameColumn(2)`.
 
 The payload must match `^[A-Za-z0-9._%:+-]+$` (`core.PayloadCharset`), enforced by `core.EmitRow`, which logs and drops a violating row. If your data contains anything outside that charset — a URL, a file path, a JSON blob — encode it into the payload and decode it in `Run`. The Firefox bookmarks source is the worked example: it percent-encodes every non-alphanumeric byte of a URL (fully reversible) and decodes in `Run`.
 

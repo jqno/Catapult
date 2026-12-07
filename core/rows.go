@@ -36,6 +36,13 @@ func Pad(s string, width int) string {
 // Dim wraps s in SGR 2 (dim) and resets.
 func Dim(s string) string { return "\x1b[2m" + s + "\x1b[0m" }
 
+// Color wraps s in a 24-bit foreground color (SGR 38;2;r;g;b) and resets, so a
+// source can tint its glyph (e.g. a brand-colored icon) without writing raw
+// ANSI itself. r, g, b are 0–255.
+func Color(s string, r, g, b int) string {
+	return "\x1b[38;2;" + strconv.Itoa(r) + ";" + strconv.Itoa(g) + ";" + strconv.Itoa(b) + "m" + s + "\x1b[0m"
+}
+
 // Fit fits s into a width-rune name column: short names are right-padded by
 // Pad, longer ones are truncated with a trailing ellipsis. Truncation keeps the
 // "·" separator on the shared column instead of letting a long name push it
@@ -94,6 +101,20 @@ func NameColumn(glyphCols int) int {
 		w = 1
 	}
 	return w
+}
+
+// IconGlyph pads a single-width glyph with one trailing space so text and Nerd
+// Font glyphs fill the same two-cell leading column the emoji source's
+// double-width glyphs occupy. cols is the glyph's display width (1 for text and
+// Nerd Font glyphs, 2 for emoji); a two-cell glyph is returned unchanged. Pair
+// it with NameColumn(2) — not NameColumn(cols) — so both the start of the name
+// and the dimmed "·" separator line up across every source. FormatDisplay adds
+// the separating space, so a single-width glyph ends up followed by two spaces.
+func IconGlyph(glyph string, cols int) string {
+	if cols >= 2 {
+		return glyph
+	}
+	return glyph + " "
 }
 
 // FormatDisplay builds the display field: glyph + fitted name + dimmed

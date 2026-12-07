@@ -56,6 +56,49 @@ func TestFit(t *testing.T) {
 
 var sgrRe = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
+// TestColor wraps s in a 24-bit foreground SGR and resets.
+func TestColor(t *testing.T) {
+	got := Color("x", 0x42, 0x85, 0xF4)
+	want := "\x1b[38;2;66;133;244mx\x1b[0m"
+	if got != want {
+		t.Errorf("Color = %q, want %q", got, want)
+	}
+}
+
+// TestIconGlyphPadsSingleWidth: a one-cell glyph gains a trailing space so it
+// fills the same two-cell slot as an emoji; a two-cell glyph passes through.
+func TestIconGlyphPadsSingleWidth(t *testing.T) {
+	if got := IconGlyph("›", 1); got != "› " {
+		t.Errorf("IconGlyph(1) = %q, want %q", got, "› ")
+	}
+	if got := IconGlyph("😄", 2); got != "😄" {
+		t.Errorf("IconGlyph(2) = %q, want the glyph unchanged", got)
+	}
+}
+
+// TestIconGlyphAlignsWithEmoji: a single-width glyph padded into the two-cell
+// slot puts its name and "·" separator on the same terminal column as an emoji.
+func TestIconGlyphAlignsWithEmoji(t *testing.T) {
+	defer withTermWidth(t, 80)()
+	const want = 80/2 - FzfChromeCols
+
+	// Text glyph: "› " is two one-cell runes, so rune index equals cell index.
+	text := sgrRe.ReplaceAllString(FormatDisplay(IconGlyph("›", 1), "Name", "desc", NameColumn(2)), "")
+	if i := strings.IndexRune(text, '·'); i < 0 {
+		t.Fatalf("no separator in %q", text)
+	} else if got := utf8.RuneCountInString(text[:i]); got != want {
+		t.Errorf("text separator at cell %d, want %d (%q)", got, want, text)
+	}
+
+	// Emoji glyph: one rune but two cells, so add one to the rune index.
+	emoji := sgrRe.ReplaceAllString(FormatDisplay("😄", "Name", "desc", NameColumn(2)), "")
+	if i := strings.IndexRune(emoji, '·'); i < 0 {
+		t.Fatalf("no separator in %q", emoji)
+	} else if got := utf8.RuneCountInString(emoji[:i]) + 1; got != want {
+		t.Errorf("emoji separator at cell %d, want %d (%q)", got, want, emoji)
+	}
+}
+
 // TestFormatDisplayNoDescKeepsFullName: a row without a description has no
 // separator to align, so its name must not be truncated.
 func TestFormatDisplayNoDescKeepsFullName(t *testing.T) {

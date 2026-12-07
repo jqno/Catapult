@@ -1,13 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
-	"sync"
 
 	"catapult/core"
 
@@ -63,25 +63,33 @@ func runUI() error {
 	// Dismiss the dedicated window (as if Esc) when it loses focus.
 	startFocusWatcher(ctx, cmd)
 
-	// Stream every source concurrently into the pipe. Each source sorts its
-	// own block before emitting, so blocks never reshuffle internally.
-	var wg sync.WaitGroup
-	sw := &streamWriter{w: wr}
-	for _, s := range enabled {
-		wg.Add(1)
-		go func(s core.Source) {
-			defer wg.Done()
+	// Stream every source concurrently, but flush each source's rows as one
+	// contiguous block in registry order, so the display order is deterministic
+	// (apps stay on top) even though sources finish at different speeds. Each
+	// source sorts its own block before emitting, so blocks never reshuffle
+	// internally; a block simply waits for any earlier one to finish.
+	blocks := make([]chan bytes.Buffer, len(enabled))
+	for i, s := range enabled {
+		blocks[i] = make(chan bytes.Buffer, 1)
+		go func(i int, s core.Source) {
+			var buf bytes.Buffer
 			sl := core.SourceLog(s.ID())
 			if err := s.Stream(ctx, func(it core.Item) error {
-				return sw.emit(it)
+				return core.EmitRow(&buf, it)
 			}); err != nil && !isPipe(err) {
 				sl.Errorf("stream: %v", err)
 			}
-		}(s)
+			blocks[i] <- buf
+		}(i, s)
 	}
 	go func() {
-		wg.Wait()
-		wr.Close()
+		defer wr.Close()
+		for i := range enabled {
+			buf := <-blocks[i]
+			if _, err := wr.Write(buf.Bytes()); err != nil {
+				return
+			}
+		}
 	}()
 
 	// Capture the selection (empty on abort/EOF).
@@ -133,18 +141,6 @@ func dispatchSelection(ctx context.Context, sel string) error {
 		return exitCode(1)
 	}
 	return nil
-}
-
-// streamWriter serialises emits from concurrent sources into one pipe.
-type streamWriter struct {
-	mu sync.Mutex
-	w  io.Writer
-}
-
-func (s *streamWriter) emit(it core.Item) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return core.EmitRow(s.w, it)
 }
 
 func isPipe(err error) bool {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -128,5 +129,35 @@ func TestOpenURLMissingHelper(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if err := OpenURL(SourceLog("test"), "firefox", "https://example.com"); err != nil {
 		t.Errorf("missing firefox must not error: %v", err)
+	}
+}
+
+// TestOpenProgram: the args form runs the program with every argument, one per
+// line (the `flatpak run <app-id> <url>` shape).
+func TestOpenProgram(t *testing.T) {
+	bin := t.TempDir()
+	out := filepath.Join(bin, "args.txt")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + out + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "flatpak"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	if err := OpenProgram(SourceLog("test"), "flatpak", "run", "org.chromium.Chromium", "https://example.com"); err != nil {
+		t.Fatalf("OpenProgram: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if b, err := os.ReadFile(out); err == nil {
+			want := "run\norg.chromium.Chromium\nhttps://example.com"
+			if got := strings.TrimSpace(string(b)); got != want {
+				t.Errorf("flatpak args=%q want %q", got, want)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("flatpak stub did not run")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

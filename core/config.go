@@ -19,6 +19,10 @@ var Cfg *Config
 
 var configDefaults = map[string]string{
 	"apps.enabled":              "true",
+	"chrome_bookmarks.enabled":  "true",
+	"chrome_bookmarks.browser":  "chromium",
+	"chrome_bookmarks.binary":   "",
+	"chrome_bookmarks.profile":  "auto",
 	"emoji.enabled":             "true",
 	"emoji.locale":              "en",
 	"firefox_bookmarks.enabled": "true",

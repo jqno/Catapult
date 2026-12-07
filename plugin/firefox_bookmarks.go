@@ -38,7 +38,7 @@ func (b *FirefoxBookmarks) Stream(ctx context.Context, emit func(core.Item) erro
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].title < rows[j].title })
 
-	w := core.NameColumn(1)
+	w := core.NameColumn(2)
 	for _, r := range rows {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -46,7 +46,7 @@ func (b *FirefoxBookmarks) Stream(ctx context.Context, emit func(core.Item) erro
 		if !validBookmarkURL(r.url) {
 			continue // only http(s) URLs; keeps payloads charset-safe after encoding
 		}
-		disp := core.FormatDisplay(bookmarkGlyph, r.title, r.folder, w)
+		disp := core.FormatDisplay(core.IconGlyph(bookmarkGlyph, 1), r.title, r.folder, w)
 		if err := emit(core.Item{Source: b.ID(), Display: disp, Payload: encodeURL(r.url)}); err != nil {
 			return err
 		}
@@ -54,7 +54,9 @@ func (b *FirefoxBookmarks) Stream(ctx context.Context, emit func(core.Item) erro
 	return nil
 }
 
-const bookmarkGlyph = "›"
+// bookmarkGlyph is the nf-fa-firefox brand icon (Nerd Fonts, single-width),
+// tinted Firefox's orange-red.
+var bookmarkGlyph = core.Color("\uf269", 0xFF, 0x66, 0x00)
 
 func (b *FirefoxBookmarks) Run(ctx context.Context, payload string) error {
 	// D2: open the URL with Firefox explicitly, not the system default handler.
