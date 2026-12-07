@@ -29,6 +29,7 @@ var configDefaults = map[string]string{
 	"firefox_bookmarks.profile": "default",
 	"firefox_bookmarks.browser": "firefox",
 	"log.level":                 "error",
+	"snippets.enabled":          "true",
 }
 
 func init() {
@@ -74,13 +75,22 @@ func LoadConfig() *Config {
 	} else if !os.IsNotExist(err) {
 		LogWarnf("config: %v", err)
 	}
-	// Report unknown keys against the defaults map.
+	// Report unknown keys against the defaults map. A source may own a whole
+	// namespace of free-form keys (snippets.<label>); those are accepted by
+	// prefix rather than enumerated in the defaults map.
 	for k := range c.values {
-		if _, ok := configDefaults[k]; !ok {
+		if _, ok := configDefaults[k]; !ok && !knownKeyPrefix(k) {
 			LogWarnf("config: unknown key %q ignored", k)
 		}
 	}
 	return c
+}
+
+// knownKeyPrefix reports whether k belongs to a namespace a source defines
+// dynamically rather than through configDefaults. The config parser itself
+// stays generic; a source that owns a prefix just declares it here.
+func knownKeyPrefix(k string) bool {
+	return strings.HasPrefix(k, "snippets.")
 }
 
 func (c *Config) String(key, def string) string {
@@ -134,4 +144,17 @@ func (c *Config) Int(key string, def int) int {
 		n = -n
 	}
 	return n
+}
+
+// Prefix returns the value for every key beginning with prefix, keyed by the
+// remaining suffix. A source that enumerates a namespace (e.g. snippets.<label>)
+// sorts that list itself so it streams deterministically across runs.
+func (c *Config) Prefix(prefix string) map[string]string {
+	out := make(map[string]string)
+	for k, v := range c.values {
+		if suf, ok := strings.CutPrefix(k, prefix); ok {
+			out[suf] = v
+		}
+	}
+	return out
 }

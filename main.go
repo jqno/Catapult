@@ -18,12 +18,14 @@ func init() {
 	// Config and log level are loaded by core's init so sources work even when
 	// main() hasn't run (e.g. in tests). main() re-loads and opens the log file.
 	// Display order. Because blocks are flushed in this order, the fastest
-	// sources (apps, then the bookmarks) come first and the slow one (emoji,
-	// which parses a large dataset) is last, so ordering never delays them.
+	// sources (apps, the bookmarks, snippets) come first and the slow one
+	// (emoji, which parses a large dataset) is last, so ordering never delays
+	// them. Snippets are in-memory and instant.
 	registry = []core.Source{
 		plugin.NewApps(),
 		plugin.NewChromeBookmarks(),
 		plugin.NewFirefoxBookmarks(),
+		plugin.NewSnippets(),
 		plugin.NewEmoji(),
 	}
 }

@@ -78,6 +78,8 @@ A flat `key = value` file at `$XDG_CONFIG_HOME/catapult/config` (default `~/.con
 | `firefox_bookmarks.profile` | `default` | Firefox profile name to read (falls back to the active profile if the named one has no database) |
 | `firefox_bookmarks.browser` | `firefox` | Browser binary used to open a selected bookmark (resolved on PATH) |
 | `log.level` | `error` | One of `error`, `warn`, `info`, `debug` |
+| `snippets.enabled` | `true` | Show the snippets source |
+| `snippets.<label>` | *(none)* | Define a snippet: `<label>` is the name shown on the left, the value is the text shown on the right and copied |
 
 Example:
 
@@ -88,6 +90,8 @@ emoji.locale = en
 firefox_bookmarks.profile = default
 firefox_bookmarks.browser = firefox
 log.level = info
+snippets.email = jane@example.com
+snippets.address = 123 Main Street, Springfield
 ```
 
 Window geometry is **not** configurable — it is fixed in the binary so the hotkey path has one source of truth.
@@ -147,7 +151,20 @@ chrome_bookmarks.binary = chromium-browser
 
 `chrome_bookmarks.binary` overrides the launch program entirely. To check what the source actually did, read the log at `$XDG_STATE_HOME/catapult/catapult.log` (default `~/.cache/catapult/catapult.log`) — a launch that fails to find its browser is logged there.
 
-Each source leads with a Nerd Font glyph: a yellow application icon (󱓟) for apps, and brand-colored icons for the bookmarks (Firefox `` / Chrome ``). These glyphs are cosmetic only. Without a Nerd Font the icons fall back to whatever the terminal substitutes — nothing else changes.
+### Snippets
+
+Serves text snippets you define by hand in the config file, one per line:
+
+```
+snippets.email = jane@example.com
+snippets.address = 123 Main Street, Springfield
+```
+
+The label (after `snippets.`) is the name shown on the left. The value (right of the `=`) is the text shown dimmed on the right and copied to the clipboard when the row is selected. There is no external state and no cache: the snippets are already in memory, so the source is instant.
+
+Labels are free-form. A label or value that is empty is skipped, and `enabled` is reserved for the on/off toggle. Selecting a snippet writes its value to the clipboard using the same helper chain as the emoji source.
+
+Each source leads with a Nerd Font glyph: a yellow application icon (󱓟) for apps, a green note icon (󱦹) for snippets, and brand-colored icons for the bookmarks (Firefox `` / Chrome ``). These glyphs are cosmetic only. Without a Nerd Font the icons fall back to whatever the terminal substitutes — nothing else changes.
 
 ## Writing a source
 
@@ -196,7 +213,7 @@ The payload must match `^[A-Za-z0-9._%:+-]+$` (`core.PayloadCharset`), enforced 
 1. Add `plugin/<id>.go` with a constructor returning something satisfying `core.Source`.
 2. `Stream` emits pre-sorted rows via `core.FormatDisplay` / `core.NameColumn` / `core.Sanitize`; the payload stays inside `core.PayloadCharset`.
 3. `Run` performs the action in-process. Use the shared actions in `core/action.go` where they fit — `core.CopyToClipboard` and `core.OpenURL` (which opens a URL with a named browser program) — and log failures through `core.SourceLog(id)`.
-4. Register the constructor in `init()` in `main.go` (display order), and add its `<id>.enabled` default to `configDefaults` in `core/config.go`. Source keys are namespaced by ID; the config parser itself never changes.
+4. Register the constructor in `init()` in `main.go` (display order), and add its `<id>.enabled` default to `configDefaults` in `core/config.go`. Source keys are namespaced by ID; the config parser stays generic — a source that owns a free-form namespace of keys (like `snippets.<label>`) declares its prefix in `knownKeyPrefix` and reads the entries back with `core.Cfg.Prefix`, rather than enumerating them in the defaults map.
 5. Add a golden test in `plugin/<id>_test.go`. The source contract test (`contract_test.go`) picks the new source up automatically and asserts a valid ID, a charset-safe payload, no tabs/newlines in `Display`, and deterministic ordering across two runs.
 
 Build-time dependencies are restricted: the only non-stdlib imports are `golang.org/x/sys/unix` and `modernc.org/sqlite`, and the only run-time binaries are `fzf` and `kitty` (with `notify-send` and the clipboard helpers optional). Adding another dependency is a design change, not a plugin concern.
